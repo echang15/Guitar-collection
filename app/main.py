@@ -244,9 +244,13 @@ def show_guitar(request: Request, guitar_id: int, photo_error: str = ""):
         others = conn.execute(
             "SELECT id, year, brand, model, finish, status FROM guitars WHERE id != ?"
             " ORDER BY brand COLLATE NOCASE, model COLLATE NOCASE", (guitar_id,)).fetchall()
+        collages = conn.execute(
+            "SELECT c.*, (SELECT COUNT(*) FROM collage_tags t2 WHERE t2.collage_id = c.id)"
+            " AS tag_count FROM collages c JOIN collage_tags t ON t.collage_id = c.id"
+            " WHERE t.guitar_id = ? ORDER BY c.id", (guitar_id,)).fetchall()
     return templates.TemplateResponse(request, "detail.html", {
         "guitar": guitar, "photos": photos, "photo_error": bool(photo_error),
-        "others": others,
+        "others": others, "collages": collages,
     })
 
 
@@ -332,6 +336,11 @@ async def merge_guitar(request: Request, guitar_id: int):
             "UPDATE photos SET guitar_id = ?, sort_order = sort_order + ?,"
             " is_primary = CASE WHEN ? THEN 0 ELSE is_primary END WHERE guitar_id = ?",
             (target_id, offset, 1 if target_has_primary else 0, guitar_id))
+        # Collage tags follow too, unless the target is already tagged in that collage.
+        conn.execute(
+            "UPDATE collage_tags SET guitar_id = ? WHERE guitar_id = ? AND collage_id NOT IN"
+            " (SELECT collage_id FROM collage_tags WHERE guitar_id = ?)",
+            (target_id, guitar_id, target_id))
         conn.execute("DELETE FROM guitars WHERE id = ?", (guitar_id,))
     return redirect(f"/guitars/{target_id}")
 
@@ -394,6 +403,173 @@ def delete_photo(photo_id: int):
                 (photo["guitar_id"],))
     images.delete_files(photo["filename"])
     return redirect(f"/guitars/{photo['guitar_id']}")
+
+
+def form_ids(form, name: str) -> list[int]:
+    ids = []
+    for raw in form.getlist(name):
+        try:
+            ids.append(int(raw))
+        except (TypeError, ValueError):
+            continue
+    return ids
+
+
+@app.post("/guitars/{guitar_id}/photos/delete")
+async def delete_photos(request: Request, guitar_id: int):
+    """Delete several of a guitar's photos at once."""
+    ids = form_ids(await request.form(), "photo_ids")
+    with db.get_conn() as conn:
+        get_guitar(conn, guitar_id)
+        marks = ",".join("?" * len(ids)) or "NULL"
+        rows = conn.execute(
+            f"SELECT filename FROM photos WHERE guitar_id = ? AND id IN ({marks})",
+            [guitar_id, *ids]).fetchall()
+        conn.execute(f"DELETE FROM photos WHERE guitar_id = ? AND id IN ({marks})",
+                     [guitar_id, *ids])
+        if not conn.execute("SELECT 1 FROM photos WHERE guitar_id = ? AND is_primary = 1",
+                            (guitar_id,)).fetchone():
+            conn.execute(
+                "UPDATE photos SET is_primary = 1 WHERE id = (SELECT id FROM photos"
+                " WHERE guitar_id = ? ORDER BY sort_order, id LIMIT 1)", (guitar_id,))
+    for r in rows:
+        images.delete_files(r["filename"])
+    return redirect(f"/guitars/{guitar_id}")
+
+
+# --- collages: photos with several guitars, tagged by position -------------
+
+def get_collage(conn, collage_id: int):
+    collage = conn.execute("SELECT * FROM collages WHERE id = ?", (collage_id,)).fetchone()
+    if collage is None:
+        raise HTTPException(404, "Collage not found")
+    return collage
+
+
+def parse_pct(raw) -> float | None:
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return min(max(value, 0.0), 100.0)
+
+
+@app.get("/collages")
+def list_collages(request: Request, upload_error: str = "", untagged: str = ""):
+    with db.get_conn() as conn:
+        collages = conn.execute(
+            "SELECT c.*, COUNT(t.id) AS tag_count FROM collages c"
+            " LEFT JOIN collage_tags t ON t.collage_id = c.id"
+            " GROUP BY c.id ORDER BY c.id DESC").fetchall()
+    if untagged:
+        collages = [c for c in collages if not c["tag_count"]]
+    return templates.TemplateResponse(request, "collages.html", {
+        "collages": collages, "upload_error": bool(upload_error), "untagged": bool(untagged),
+    })
+
+
+@app.post("/collages")
+async def upload_collages(request: Request):
+    form = await request.form()
+    new_ids, failed = [], False
+    with db.get_conn() as conn:
+        for upload in form.getlist("photos"):
+            if not isinstance(upload, UploadFile) or not upload.filename:
+                continue
+            try:
+                filename = images.save_upload(await upload.read())
+            except images.InvalidImage:
+                failed = True
+                continue
+            cur = conn.execute("INSERT INTO collages (filename, original_name) VALUES (?, ?)",
+                               (filename, upload.filename))
+            new_ids.append(cur.lastrowid)
+    if len(new_ids) == 1 and not failed:
+        return redirect(f"/collages/{new_ids[0]}")
+    return redirect("/collages" + ("?upload_error=1" if failed else ""))
+
+
+@app.get("/collages/{collage_id}")
+def show_collage(request: Request, collage_id: int, guitar: int | None = None):
+    with db.get_conn() as conn:
+        collage = get_collage(conn, collage_id)
+        tags = conn.execute(
+            "SELECT t.*, g.brand, g.model, g.year, g.finish, g.status,"
+            " (SELECT filename FROM photos p WHERE p.guitar_id = g.id"
+            "  ORDER BY is_primary DESC, sort_order, id LIMIT 1) AS photo"
+            " FROM collage_tags t JOIN guitars g ON g.id = t.guitar_id"
+            " WHERE t.collage_id = ? ORDER BY t.x IS NULL, t.x, t.id", (collage_id,)).fetchall()
+        guitars = conn.execute(
+            "SELECT id, year, brand, model, finish, status FROM guitars"
+            " ORDER BY status, brand COLLATE NOCASE, model COLLATE NOCASE").fetchall()
+        prev_id = conn.execute("SELECT MAX(id) FROM collages WHERE id < ?", (collage_id,)).fetchone()[0]
+        next_id = conn.execute("SELECT MIN(id) FROM collages WHERE id > ?", (collage_id,)).fetchone()[0]
+    return templates.TemplateResponse(request, "collage.html", {
+        "collage": collage, "tags": tags, "guitars": guitars, "highlight": guitar,
+        "tagged_ids": {t["guitar_id"] for t in tags}, "prev_id": prev_id, "next_id": next_id,
+    })
+
+
+@app.post("/collages/{collage_id}/tags")
+async def tag_collage(request: Request, collage_id: int):
+    form = await request.form()
+    try:
+        guitar_id = int(form.get("guitar_id") or "")
+    except ValueError:
+        raise HTTPException(400, "Choose a guitar to tag")
+    x, y = parse_pct(form.get("x")), parse_pct(form.get("y"))
+    if x is None or y is None:
+        x = y = None
+    with db.get_conn() as conn:
+        get_collage(conn, collage_id)
+        get_guitar(conn, guitar_id)
+        # Tagging a guitar that is already tagged moves its tag.
+        conn.execute(
+            "INSERT INTO collage_tags (collage_id, guitar_id, x, y) VALUES (?, ?, ?, ?)"
+            " ON CONFLICT (collage_id, guitar_id) DO UPDATE SET x = excluded.x, y = excluded.y",
+            (collage_id, guitar_id, x, y))
+    return redirect(f"/collages/{collage_id}")
+
+
+@app.post("/collages/{collage_id}/tags/{guitar_id}/delete")
+def untag_collage(collage_id: int, guitar_id: int):
+    with db.get_conn() as conn:
+        get_collage(conn, collage_id)
+        conn.execute("DELETE FROM collage_tags WHERE collage_id = ? AND guitar_id = ?",
+                     (collage_id, guitar_id))
+    return redirect(f"/collages/{collage_id}")
+
+
+@app.post("/collages/{collage_id}/caption")
+async def caption_collage(request: Request, collage_id: int):
+    form = await request.form()
+    with db.get_conn() as conn:
+        get_collage(conn, collage_id)
+        conn.execute("UPDATE collages SET caption = ? WHERE id = ?",
+                     ((form.get("caption") or "").strip() or None, collage_id))
+    return redirect(f"/collages/{collage_id}")
+
+
+@app.post("/collages/delete")
+async def delete_collages(request: Request):
+    """Delete several collages at once (their tags go with them; guitars are kept)."""
+    ids = form_ids(await request.form(), "collage_ids")
+    with db.get_conn() as conn:
+        marks = ",".join("?" * len(ids)) or "NULL"
+        rows = conn.execute(f"SELECT filename FROM collages WHERE id IN ({marks})", ids).fetchall()
+        conn.execute(f"DELETE FROM collages WHERE id IN ({marks})", ids)
+    for r in rows:
+        images.delete_files(r["filename"])
+    return redirect("/collages")
+
+
+@app.post("/collages/{collage_id}/delete")
+def delete_collage(collage_id: int):
+    with db.get_conn() as conn:
+        filename = get_collage(conn, collage_id)["filename"]
+        conn.execute("DELETE FROM collages WHERE id = ?", (collage_id,))
+    images.delete_files(filename)
+    return redirect("/collages")
 
 
 @app.get("/export/showcase")

@@ -50,9 +50,17 @@
         <img id="main-photo" src="/photos/{{ main.filename }}" alt="{{ main.caption or '' }}">
       </a>
       <p class="caption" id="main-caption">{{ main.caption or "" }}</p>
+      <form class="bulk-bar" id="bulk-photos" method="post" action="/guitars/{{ guitar.id }}/photos/delete"
+            data-bulk data-confirm="Delete the selected photos? This can't be undone.">
+        <label class="select-all"><input type="checkbox" data-select-all> Select all</label>
+        <span class="muted small" data-bulk-count>Tick photos to delete several at once</span>
+        <button class="btn btn-sm btn-danger" type="submit" data-bulk-submit hidden>Delete selected</button>
+      </form>
       <div class="thumbs">
         {% for p in photos %}
         <div class="thumb {{ 'is-primary' if p.is_primary }}">
+          <label class="pick" title="Select photo"><input type="checkbox" name="photo_ids" value="{{ p.id }}" form="bulk-photos"
+                 aria-label="Select photo {{ loop.index }}"></label>
           <img src="/thumbs/{{ thumb_name(p.filename) }}" alt="{{ p.caption or '' }}" loading="lazy"
                data-full="/photos/{{ p.filename }}" data-caption="{{ p.caption or '' }}">
           <details class="thumb-menu">
@@ -81,6 +89,17 @@
       </label>
       <button class="btn btn-primary" type="submit">Upload</button>
     </form>
+    {% if collages %}
+    <h3>Appears in collages</h3>
+    <div class="thumbs">
+      {% for c in collages %}
+      <a class="collage-thumb" href="/collages/{{ c.id }}?guitar={{ guitar.id }}"
+         title="{{ c.caption or 'Collage' }} · {{ c.tag_count }} guitar{{ '' if c.tag_count == 1 else 's' }} tagged">
+        <img src="/thumbs/{{ thumb_name(c.filename) }}" alt="{{ c.caption or 'Collage' }}" loading="lazy">
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
   </section>
 
   <section class="specs">

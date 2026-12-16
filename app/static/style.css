@@ -177,3 +177,57 @@ table.list tbody tr:hover { background: var(--bg); }
 .check-list label { display: flex; gap: .5rem; align-items: center; }
 .steps { padding-left: 1.3rem; }
 .steps li { margin-bottom: .3rem; }
+
+/* collages: tag guitars at a spot in a photo */
+.badge-untagged { color: var(--muted); }
+.tag-stage { position: relative; display: inline-block; max-width: 100%; line-height: 0; user-select: none; }
+.tag-stage img { max-width: 100%; max-height: 78vh; border-radius: var(--radius); border: 1px solid var(--border); cursor: crosshair; display: block; }
+.tag-pin { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: .3rem; line-height: 1.2; text-decoration: none !important; z-index: 2; }
+.tag-dot {
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: 0 0 auto;
+  background: var(--accent); color: var(--accent-text); font-size: .8rem; font-weight: 700;
+  border: 2px solid #fff; box-shadow: 0 1px 6px rgba(0,0,0,.5);
+}
+.tag-label {
+  background: rgba(0,0,0,.72); color: #fff; font-size: .8rem; padding: .15rem .45rem; border-radius: 6px;
+  white-space: nowrap; opacity: 0; transition: opacity .12s; pointer-events: none;
+}
+.tag-pin:hover .tag-label, .tag-pin:focus-visible .tag-label, .tag-pin.is-highlight .tag-label,
+.tag-stage.show-labels .tag-label { opacity: 1; }
+.tag-pin.is-highlight .tag-dot { transform: scale(1.25); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 45%, transparent); }
+.tag-pop {
+  position: absolute; z-index: 5; width: 280px; display: grid; gap: .4rem; line-height: 1.4;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: .6rem; box-shadow: 0 8px 24px rgba(0,0,0,.3);
+}
+.tag-pop select, .tag-pop input { width: 100%; }
+.tag-pop label { font-size: .85rem; font-weight: 600; }
+.caption-form { display: flex; gap: .4rem; margin-top: .6rem; }
+.caption-form input { flex: 1; }
+.tag-list { list-style: none; padding: 0; margin: 0; display: grid; gap: .4rem; counter-reset: tag; }
+.tag-list li { display: flex; align-items: center; gap: .6rem; padding: .3rem; border-radius: 8px; }
+.tag-list li.is-highlight, .tag-list li:hover, .tag-list li.is-hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.tag-list img, .tag-noimg { width: 52px; height: 40px; object-fit: cover; border-radius: 4px; flex: 0 0 auto; display: grid; place-items: center; }
+.tag-list .tag-name { flex: 1; min-width: 0; }
+.tag-list form { margin: 0; }
+.tag-plain { display: flex; gap: .4rem; }
+.tag-plain select { flex: 1; min-width: 0; }
+.collage-thumb img { width: 120px; height: 90px; object-fit: cover; border-radius: 6px; display: block; border: 1px solid var(--border); }
+.tag-pop[hidden] { display: none; }
+.badge.tag-count { text-transform: none; }
+
+/* select several photos/collages to delete at once */
+.bulk-bar { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; margin: .4rem 0 .6rem; min-height: 2rem; }
+.select-all { display: flex; align-items: center; gap: .35rem; font-size: .9rem; cursor: pointer; }
+.card-wrap { position: relative; }
+.card-wrap .card { display: block; height: 100%; }
+.pick {
+  position: absolute; top: .4rem; left: .4rem; z-index: 3; display: grid; place-items: center;
+  width: 26px; height: 26px; border-radius: 6px; background: rgba(0,0,0,.55); cursor: pointer;
+  opacity: .75; transition: opacity .12s;
+}
+.thumb .pick { top: 4px; left: 4px; width: 22px; height: 22px; }
+.pick input { margin: 0; width: 15px; height: 15px; cursor: pointer; accent-color: var(--danger); }
+.card-wrap:hover .pick, .thumb:hover .pick, .pick:focus-within, .is-selected .pick { opacity: 1; }
+.card-wrap.is-selected .card, .thumb.is-selected img { outline: 3px solid var(--danger); outline-offset: -3px; }
+.select-all { white-space: nowrap; }
+.select-all input, .pick input { width: auto; padding: 0; }

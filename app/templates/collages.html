@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Collages · Guitar Collection{% endblock %}
+{% block content %}
+<div class="detail-head">
+  <div>
+    <h1>Collages</h1>
+    <p class="muted">Collages and photos with several guitars, such as wall and rack shots. Open one and click on a guitar to tag it.</p>
+  </div>
+  <div class="actions">
+    {% if untagged %}<a class="btn" href="/collages">Show all</a>
+    {% else %}<a class="btn" href="/collages?untagged=1">Untagged only</a>{% endif %}
+  </div>
+</div>
+
+{% if upload_error %}<div class="alert">Some files couldn't be saved — make sure they are images (JPEG, PNG, HEIC, WebP…).</div>{% endif %}
+
+<form class="upload" method="post" action="/collages" enctype="multipart/form-data">
+  <label class="dropzone">
+    <input type="file" name="photos" accept="image/*,.heic,.heif" multiple>
+    <span>Drop collage photos here or click to choose</span>
+  </label>
+  <button class="btn btn-primary" type="submit">Upload</button>
+</form>
+
+{% if collages %}
+  <form class="bulk-bar" id="bulk-collages" method="post" action="/collages/delete" style="margin-top:1.2rem"
+        data-bulk data-confirm="Delete the selected collages and their tags? The guitars themselves are kept.">
+    <label class="select-all"><input type="checkbox" data-select-all> Select all</label>
+    <span class="muted small" data-bulk-count>Tick collages to delete several at once</span>
+    <button class="btn btn-sm btn-danger" type="submit" data-bulk-submit hidden>Delete selected</button>
+  </form>
+  <div class="grid">
+  {% for c in collages %}
+    <div class="card-wrap">
+      <label class="pick" title="Select collage"><input type="checkbox" name="collage_ids" value="{{ c.id }}" form="bulk-collages"
+             aria-label="Select {{ c.caption or 'collage' }}"></label>
+      <a class="card" href="/collages/{{ c.id }}">
+        <div class="card-img">
+          <img src="/thumbs/{{ thumb_name(c.filename) }}" alt="{{ c.caption or 'Collage' }}" loading="lazy">
+          <span class="badge tag-count corner {{ 'badge-current' if c.tag_count else 'badge-untagged' }}">
+            {{ c.tag_count or "No" }} guitar{{ "" if c.tag_count == 1 else "s" }} tagged</span>
+        </div>
+        {% if c.caption %}<div class="card-body"><div class="card-title">{{ c.caption }}</div></div>{% endif %}
+      </a>
+    </div>
+  {% endfor %}
+  </div>
+{% else %}
+  <div class="empty"><p class="muted">{{ "No untagged collages." if untagged else "No collages yet. Upload one above." }}</p></div>
+{% endif %}
+{% endblock %}

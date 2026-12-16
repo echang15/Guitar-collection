@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}{{ collage.caption or "Collage" }} · Guitar Collection{% endblock %}
+{% block content %}
+<a class="back" href="/collages">← All collages</a>
+
+<div class="detail-head">
+  <div>
+    <h1>{{ collage.caption or "Collage" }}</h1>
+    <p class="muted">{{ tags|length }} guitar{{ "" if tags|length == 1 else "s" }} tagged · Click a guitar in the photo to tag it.</p>
+  </div>
+  <div class="actions">
+    {% if prev_id %}<a class="btn" href="/collages/{{ prev_id }}" title="Older collage">‹ Prev</a>{% endif %}
+    {% if next_id %}<a class="btn" href="/collages/{{ next_id }}" title="Newer collage">Next ›</a>{% endif %}
+    <form method="post" action="/collages/{{ collage.id }}/delete" data-confirm="Delete this collage photo and its tags? The guitars themselves are kept.">
+      <button class="btn btn-danger">Delete</button>
+    </form>
+  </div>
+</div>
+
+<div class="detail">
+  <section>
+    <div class="tag-stage" id="tag-stage">
+      <img src="/photos/{{ collage.filename }}" alt="{{ collage.caption or 'Collage' }}" id="tag-img" draggable="false">
+      {% for t in tags if t.x is not none %}
+        <a class="tag-pin {{ 'is-highlight' if highlight == t.guitar_id }}" href="/guitars/{{ t.guitar_id }}"
+           style="left: {{ t.x }}%; top: {{ t.y }}%" data-guitar="{{ t.guitar_id }}"
+           title="{{ t.brand }} {{ t.model }}">
+          <span class="tag-dot">{{ loop.index }}</span>
+          <span class="tag-label">{{ t.brand }} {{ t.model }}</span>
+        </a>
+      {% endfor %}
+      <form class="tag-pop" id="tag-pop" method="post" action="/collages/{{ collage.id }}/tags" hidden>
+        <input type="hidden" name="x" id="tag-x">
+        <input type="hidden" name="y" id="tag-y">
+        <label for="tag-guitar">Which guitar is this?</label>
+        <input type="search" id="tag-filter" placeholder="Filter…" autocomplete="off">
+        <select name="guitar_id" id="tag-guitar" required size="8">
+          {% for g in guitars %}
+          <option value="{{ g.id }}">{{ [g.year, g.brand, g.model]|select|join(" ") }}{% if g.finish %} · {{ g.finish }}{% endif %}{% if g.id in tagged_ids %} (move tag){% endif %}{% if g.status == "archived" %} [archived]{% endif %}</option>
+          {% endfor %}
+        </select>
+        <div class="form-actions">
+          <button class="btn btn-primary btn-sm" type="submit">Tag here</button>
+          <button class="btn btn-sm" type="button" id="tag-cancel">Cancel</button>
+        </div>
+      </form>
+    </div>
+    <form class="caption-form" method="post" action="/collages/{{ collage.id }}/caption">
+      <input name="caption" value="{{ collage.caption or '' }}" placeholder="Caption, e.g. Wall, Dec 2022">
+      <button class="btn btn-sm">Save caption</button>
+    </form>
+  </section>
+
+  <section class="specs">
+    <h3 style="margin-top:0">Tagged guitars</h3>
+    {% if tags %}
+    <ol class="tag-list">
+      {% for t in tags %}
+      <li data-guitar="{{ t.guitar_id }}" class="{{ 'is-highlight' if highlight == t.guitar_id }}">
+        {% if t.photo %}<img src="/thumbs/{{ thumb_name(t.photo) }}" alt="" loading="lazy">{% else %}<span class="tag-noimg">🎸</span>{% endif %}
+        <div class="tag-name">
+          <a href="/guitars/{{ t.guitar_id }}">{{ t.brand }} {{ t.model }}</a>
+          <div class="muted small">{{ [t.year, t.finish]|select|join(" · ") }}{% if t.x is none %}{{ " · " if t.year or t.finish }}no spot marked{% endif %}</div>
+        </div>
+        <form method="post" action="/collages/{{ collage.id }}/tags/{{ t.guitar_id }}/delete">
+          <button class="btn btn-sm" title="Remove tag" aria-label="Remove tag for {{ t.brand }} {{ t.model }}">✕</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}
+      <p class="muted">Nothing tagged yet.</p>
+    {% endif %}
+
+    <h3>Tag without marking a spot</h3>
+    <form class="tag-plain" method="post" action="/collages/{{ collage.id }}/tags">
+      <select name="guitar_id" required>
+        <option value="">Choose a guitar…</option>
+        {% for g in guitars if g.id not in tagged_ids %}
+        <option value="{{ g.id }}">{{ [g.year, g.brand, g.model]|select|join(" ") }}{% if g.finish %} · {{ g.finish }}{% endif %}</option>
+        {% endfor %}
+      </select>
+      <button class="btn btn-sm">Add</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -75,6 +75,24 @@ CREATE TABLE IF NOT EXISTS photos (
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_photos_guitar ON photos(guitar_id);
+-- Photos showing several guitars (collages, wall and rack shots). Each guitar can be
+-- tagged once per photo, optionally at a spot given as 0-100 percentages of the image.
+CREATE TABLE IF NOT EXISTS collages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    filename TEXT NOT NULL,
+    original_name TEXT,
+    caption TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS collage_tags (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    collage_id INTEGER NOT NULL REFERENCES collages(id) ON DELETE CASCADE,
+    guitar_id INTEGER NOT NULL REFERENCES guitars(id) ON DELETE CASCADE,
+    x REAL,
+    y REAL,
+    UNIQUE (collage_id, guitar_id)
+);
+CREATE INDEX IF NOT EXISTS idx_collage_tags_guitar ON collage_tags(guitar_id);
 CREATE INDEX IF NOT EXISTS idx_guitars_status ON guitars(status);
 """
 

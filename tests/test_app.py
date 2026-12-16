@@ -233,6 +233,123 @@ def test_showcase_export(client):
     assert "SECRET-SN" not in html and "Bob" not in html
 
 
+def upload_collage(client, color="red"):
+    r = client.post("/collages", files=[("photos", ("wall.jpg", jpeg_bytes(color), "image/jpeg"))],
+                    follow_redirects=False)
+    assert r.status_code == 303
+    return int(r.headers["location"].rsplit("/", 1)[1])
+
+
+def test_collage_tagging(client, tmp_path):
+    strat = add_guitar(client)
+    lp = add_guitar(client, brand="Gibson", model="Les Paul")
+    cid = upload_collage(client)
+    assert "No guitars tagged" in client.get("/collages").text
+
+    r = client.post(f"/collages/{cid}/tags", data={"guitar_id": str(strat), "x": "25.5", "y": "140"},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    client.post(f"/collages/{cid}/tags", data={"guitar_id": str(lp)})  # no spot marked
+    page = client.get(f"/collages/{cid}?guitar={strat}").text
+    assert "left: 25.5%; top: 100.0%" in page          # clamped to the image
+    assert "is-highlight" in page and "no spot marked" in page
+    assert "2 guitars tagged" in client.get("/collages").text
+
+    # Tagging the same guitar again moves its tag instead of duplicating it.
+    client.post(f"/collages/{cid}/tags", data={"guitar_id": str(strat), "x": "60", "y": "40"})
+    from app import db
+    with db.get_conn() as conn:
+        rows = conn.execute("SELECT guitar_id, x, y FROM collage_tags ORDER BY guitar_id").fetchall()
+    assert [tuple(r) for r in rows] == [(strat, 60.0, 40.0), (lp, None, None)]
+
+    detail = client.get(f"/guitars/{strat}").text
+    assert "Appears in collages" in detail and f"/collages/{cid}?guitar={strat}" in detail
+
+    client.post(f"/collages/{cid}/tags/{lp}/delete")
+    client.post(f"/collages/{cid}/caption", data={"caption": "Wall 2022"})
+    page = client.get(f"/collages/{cid}").text
+    tagged_list = page.split('class="tag-list"')[1].split("Tag without marking a spot")[0]
+    assert "Les Paul" not in tagged_list and "Stratocaster" in tagged_list and "Wall 2022" in page
+    assert "1 guitar tagged" in client.get("/collages?untagged=").text
+    assert "No untagged collages" in client.get("/collages?untagged=1").text
+
+    # Deleting the guitar drops its tags; deleting the collage removes its files.
+    client.post(f"/guitars/{strat}/delete")
+    with db.get_conn() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM collage_tags").fetchone()[0] == 0
+    client.post(f"/collages/{cid}/delete")
+    assert client.get(f"/collages/{cid}").status_code == 404
+    assert not any((tmp_path / "photos").iterdir()) and not any((tmp_path / "thumbs").iterdir())
+
+
+def test_collage_tag_errors(client):
+    gid = add_guitar(client)
+    cid = upload_collage(client)
+    assert client.post(f"/collages/{cid}/tags", data={"guitar_id": ""}).status_code == 400
+    assert client.post(f"/collages/{cid}/tags", data={"guitar_id": "999"}).status_code == 404
+    assert client.post(f"/collages/999/tags", data={"guitar_id": str(gid)}).status_code == 404
+    r = client.post("/collages", files=[("photos", ("x.jpg", b"nope", "image/jpeg"))],
+                    follow_redirects=False)
+    assert "upload_error=1" in r.headers["location"]
+
+
+def test_merge_moves_collage_tags(client):
+    keep = add_guitar(client)
+    dupe = add_guitar(client, model="Strat dupe")
+    both, only_dupe = upload_collage(client, "red"), upload_collage(client, "blue")
+    for cid in (both, only_dupe):
+        client.post(f"/collages/{cid}/tags", data={"guitar_id": str(dupe), "x": "10", "y": "10"})
+    client.post(f"/collages/{both}/tags", data={"guitar_id": str(keep), "x": "50", "y": "50"})
+    client.post(f"/guitars/{dupe}/merge", data={"target_id": str(keep)})
+    from app import db
+    with db.get_conn() as conn:
+        rows = conn.execute("SELECT collage_id, guitar_id, x FROM collage_tags ORDER BY collage_id").fetchall()
+    assert [tuple(r) for r in rows] == [(both, keep, 50.0), (only_dupe, keep, 10.0)]
+
+
+def test_bulk_delete_guitar_photos(client, tmp_path):
+    gid = add_guitar(client)
+    other = add_guitar(client, model="Other")
+    client.post(f"/guitars/{gid}/photos", files=[
+        ("photos", (f"{c}.jpg", jpeg_bytes(c), "image/jpeg")) for c in ("red", "green", "blue")])
+    client.post(f"/guitars/{other}/photos", files=[("photos", ("o.jpg", jpeg_bytes(), "image/jpeg"))])
+    from app import db
+    with db.get_conn() as conn:
+        mine = [r["id"] for r in conn.execute(
+            "SELECT id FROM photos WHERE guitar_id = ? ORDER BY id", (gid,))]
+        theirs = conn.execute("SELECT id FROM photos WHERE guitar_id = ?", (other,)).fetchone()[0]
+    assert "Delete selected" in client.get(f"/guitars/{gid}").text
+
+    # Delete the main photo and one other; a photo of another guitar in the list is ignored.
+    r = client.post(f"/guitars/{gid}/photos/delete",
+                    data={"photo_ids": [str(mine[0]), str(mine[1]), str(theirs), "junk"]},
+                    follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"/guitars/{gid}"
+    with db.get_conn() as conn:
+        rows = conn.execute("SELECT id, guitar_id, is_primary FROM photos ORDER BY id").fetchall()
+    assert [tuple(r) for r in rows] == [(mine[2], gid, 1), (theirs, other, 1)]
+    assert len(list((tmp_path / "photos").iterdir())) == 2
+    assert len(list((tmp_path / "thumbs").iterdir())) == 2
+
+    # Nothing selected is harmless.
+    assert client.post(f"/guitars/{gid}/photos/delete", data={}).status_code == 200
+
+
+def test_bulk_delete_collages(client, tmp_path):
+    gid = add_guitar(client)
+    ids = [upload_collage(client, c) for c in ("red", "green", "blue")]
+    client.post(f"/collages/{ids[0]}/tags", data={"guitar_id": str(gid), "x": "5", "y": "5"})
+    assert "Delete selected" in client.get("/collages").text
+    r = client.post("/collages/delete", data={"collage_ids": [str(ids[0]), str(ids[1])]},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    assert client.get(f"/collages/{ids[0]}").status_code == 404
+    assert client.get(f"/collages/{ids[2]}").status_code == 200
+    assert client.get(f"/guitars/{gid}").status_code == 200          # guitar kept
+    assert "Appears in collages" not in client.get(f"/guitars/{gid}").text
+    assert len(list((tmp_path / "photos").iterdir())) == 1
+
+
 def test_csv_export(client):
     add_guitar(client)
     r = client.get("/export.csv")
