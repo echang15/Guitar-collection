@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.datastructures import UploadFile
 
-from . import config, db, images
+from . import config, db, images, showcase
 
 BASE_DIR = Path(__file__).parent
 
@@ -241,8 +241,12 @@ def show_guitar(request: Request, guitar_id: int, photo_error: str = ""):
     with db.get_conn() as conn:
         guitar = get_guitar(conn, guitar_id)
         photos = get_photos(conn, guitar_id)
+        others = conn.execute(
+            "SELECT id, year, brand, model, finish, status FROM guitars WHERE id != ?"
+            " ORDER BY brand COLLATE NOCASE, model COLLATE NOCASE", (guitar_id,)).fetchall()
     return templates.TemplateResponse(request, "detail.html", {
         "guitar": guitar, "photos": photos, "photo_error": bool(photo_error),
+        "others": others,
     })
 
 
@@ -287,6 +291,49 @@ def restore_guitar(guitar_id: int):
             "UPDATE guitars SET status = 'current', archived_date = NULL,"
             " updated_at = datetime('now') WHERE id = ?", (guitar_id,))
     return redirect(f"/guitars/{guitar_id}")
+
+
+@app.post("/guitars/{guitar_id}/merge")
+async def merge_guitar(request: Request, guitar_id: int):
+    """Merge this guitar into another one: move its photos over, fill the other
+    guitar's empty fields from this one, combine notes, then delete this record."""
+    form = await request.form()
+    try:
+        target_id = int(form.get("target_id") or "")
+    except ValueError:
+        raise HTTPException(400, "Choose a guitar to merge into")
+    if target_id == guitar_id:
+        raise HTTPException(400, "A guitar can't be merged into itself")
+    with db.get_conn() as conn:
+        source = get_guitar(conn, guitar_id)
+        target = get_guitar(conn, target_id)
+        updates = {}
+        for name in db.FIELD_NAMES:
+            if name in ("status", "archived_date", "archive_reason", "archive_notes"):
+                continue
+            s, t = source[name], target[name]
+            if s in (None, ""):
+                continue
+            if t in (None, ""):
+                updates[name] = s
+            elif name in ("notes", "modifications") and s != t:
+                updates[name] = f"{t}\n\n{s}"
+        if updates:
+            sets = ", ".join(f"{n} = ?" for n in updates)
+            conn.execute(f"UPDATE guitars SET {sets}, updated_at = datetime('now') WHERE id = ?",
+                         [*updates.values(), target_id])
+
+        target_has_primary = conn.execute(
+            "SELECT 1 FROM photos WHERE guitar_id = ? AND is_primary = 1", (target_id,)).fetchone()
+        offset = conn.execute(
+            "SELECT COALESCE(MAX(sort_order), 0) FROM photos WHERE guitar_id = ?",
+            (target_id,)).fetchone()[0]
+        conn.execute(
+            "UPDATE photos SET guitar_id = ?, sort_order = sort_order + ?,"
+            " is_primary = CASE WHEN ? THEN 0 ELSE is_primary END WHERE guitar_id = ?",
+            (target_id, offset, 1 if target_has_primary else 0, guitar_id))
+        conn.execute("DELETE FROM guitars WHERE id = ?", (guitar_id,))
+    return redirect(f"/guitars/{target_id}")
 
 
 @app.post("/guitars/{guitar_id}/delete")
@@ -347,6 +394,29 @@ def delete_photo(photo_id: int):
                 (photo["guitar_id"],))
     images.delete_files(photo["filename"])
     return redirect(f"/guitars/{photo['guitar_id']}")
+
+
+@app.get("/export/showcase")
+def showcase_page(request: Request):
+    with db.get_conn() as conn:
+        counts = conn.execute(
+            "SELECT SUM(status = 'current') AS current, SUM(status = 'archived') AS archived"
+            " FROM guitars").fetchone()
+    return templates.TemplateResponse(request, "showcase_export.html", {
+        "current": counts["current"] or 0, "archived": counts["archived"] or 0,
+    })
+
+
+@app.get("/export/showcase.zip")
+def showcase_zip(title: str = "My Guitar Collection", subtitle: str = "",
+                 archived: bool = False, notes: bool = False, values: bool = False,
+                 max_photos: int = 12):
+    title = title.strip() or "My Guitar Collection"
+    data = showcase.build(templates.env, title=title, subtitle=subtitle.strip(),
+                          include_archived=archived, include_notes=notes,
+                          include_values=values, max_photos=max(1, min(max_photos, 50)))
+    return Response(data, media_type="application/zip", headers={
+        "Content-Disposition": f'attachment; filename="guitar-showcase-{date.today()}.zip"'})
 
 
 @app.get("/export.csv")

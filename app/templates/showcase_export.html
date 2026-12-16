@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Showcase export · Guitar Collection{% endblock %}
+{% block content %}
+<a class="back" href="/">← Back</a>
+<h1>Showcase for friends</h1>
+<p class="muted">Download a ready-made website that shows off your collection: stats, a brand breakdown,
+and a photo gallery for each guitar. Put it on GitHub Pages and share the link.</p>
+
+<form class="guitar-form" method="get" action="/export/showcase.zip" id="showcase-form">
+  <fieldset>
+    <legend>Page</legend>
+    <div class="fields">
+      <label class="field"><span>Title</span><input name="title" value="My Guitar Collection" maxlength="80"></label>
+      <label class="field wide"><span>Subtitle (optional)</span><input name="subtitle" maxlength="200"
+             placeholder="Twenty years of shred machines, one stand at a time."></label>
+      <label class="field"><span>Photos per guitar (max)</span><input name="max_photos" type="number" min="1" max="50" value="12"></label>
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>What to include</legend>
+    <p class="muted small" style="margin-top:0">{{ current }} current guitar{{ "" if current == 1 else "s" }} are always included.
+      Serial numbers, purchase prices and sources, and storage locations are never included.</p>
+    <div class="check-list">
+      <label><input type="checkbox" name="archived" value="true" {% if not archived %}disabled{% endif %}>
+        Past guitars ({{ archived }} archived), shown with a “Past” badge</label>
+      <label><input type="checkbox" name="notes" value="true"> Notes on each guitar</label>
+      <label><input type="checkbox" name="values" value="true"> Estimated values and the collection total</label>
+    </div>
+  </fieldset>
+  <div class="form-actions">
+    <button class="btn btn-primary" type="submit" id="showcase-submit">Download showcase (.zip)</button>
+  </div>
+  <p class="muted small" id="showcase-wait" hidden>Preparing photos… this can take a minute for a big collection.</p>
+</form>
+
+<h3>Putting it on GitHub Pages</h3>
+<ol class="steps">
+  <li>Create a new public repository on GitHub, for example <code>guitars</code>.</li>
+  <li>Unzip the download and upload everything in it to the repository (keep the <code>img</code> folder).</li>
+  <li>In the repository, open <strong>Settings → Pages</strong>, choose <em>Deploy from a branch</em>, pick <code>main</code> and <code>/ (root)</code>, and save.</li>
+  <li>A minute later the site is live at <code>https://&lt;your-username&gt;.github.io/guitars/</code>.</li>
+</ol>
+<p class="muted small">To update the site later, export again and replace the files in the repository.</p>
+<script>
+  document.getElementById("showcase-form").addEventListener("submit", () => {
+    document.getElementById("showcase-wait").hidden = false;
+  });
+</script>
+{% endblock %}

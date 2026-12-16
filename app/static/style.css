@@ -118,6 +118,14 @@ table.list tbody tr:hover { background: var(--bg); }
 .detail-head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: flex-start; margin-bottom: 1rem; }
 .actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 .actions form { margin: 0; }
+.merge-menu { position: relative; }
+.merge-menu summary { list-style: none; cursor: pointer; }
+.merge-menu summary::-webkit-details-marker { display: none; }
+.merge-menu .menu {
+  position: absolute; right: 0; top: calc(100% + .3rem); z-index: 5; width: 300px; display: grid; gap: .4rem;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: .6rem; box-shadow: 0 6px 18px rgba(0,0,0,.2);
+}
+.merge-menu select { width: 100%; }
 .detail { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.5rem; }
 @media (max-width: 860px) { .detail { grid-template-columns: 1fr; } }
 
@@ -165,3 +173,7 @@ table.list tbody tr:hover { background: var(--bg); }
 .field em { color: var(--danger); font-style: normal; }
 .field.wide { grid-column: 1 / -1; }
 .form-actions { display: flex; gap: .5rem; }
+.check-list { display: grid; gap: .45rem; }
+.check-list label { display: flex; gap: .5rem; align-items: center; }
+.steps { padding-left: 1.3rem; }
+.steps li { margin-bottom: .3rem; }

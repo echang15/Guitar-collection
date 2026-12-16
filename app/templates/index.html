@@ -36,7 +36,7 @@
   </div>
 </form>
 
-<p class="muted">{{ guitars|length }} guitar{{ "" if guitars|length == 1 else "s" }} · <a href="/export.csv">Export CSV</a></p>
+<p class="muted">{{ guitars|length }} guitar{{ "" if guitars|length == 1 else "s" }} · <a href="/export.csv">Export CSV</a> · <a href="/export/showcase">Showcase for friends</a></p>
 
 {% if not guitars %}
   <div class="empty">

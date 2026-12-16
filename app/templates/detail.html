@@ -18,6 +18,22 @@
     {% else %}
       <form method="post" action="/guitars/{{ guitar.id }}/restore"><button class="btn">Restore to current</button></form>
     {% endif %}
+    {% if others %}
+    <details class="merge-menu">
+      <summary class="btn">Merge…</summary>
+      <form class="menu" method="post" action="/guitars/{{ guitar.id }}/merge"
+            data-confirm="Merge this guitar into the one you picked? Its photos move over, empty fields there are filled in from this one, and this record is removed.">
+        <label for="merge-target">Merge this guitar into:</label>
+        <select id="merge-target" name="target_id" required>
+          <option value="">Choose a guitar…</option>
+          {% for o in others %}
+          <option value="{{ o.id }}">#{{ o.id }} · {{ [o.year, o.brand, o.model]|select|join(" ") }}{% if o.finish %} ({{ o.finish }}){% endif %}{% if o.status == "archived" %} [archived]{% endif %}</option>
+          {% endfor %}
+        </select>
+        <button class="btn btn-primary btn-sm">Merge</button>
+      </form>
+    </details>
+    {% endif %}
     <form method="post" action="/guitars/{{ guitar.id }}/delete" data-confirm="Permanently delete this guitar and all its photos? (Use Archive to keep a record.)">
       <button class="btn btn-danger">Delete</button>
     </form>
