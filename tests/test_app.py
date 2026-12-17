@@ -102,6 +102,14 @@ def test_search_and_filters(client):
     assert "Les Paul" in r.text and "D-28" not in r.text
 
 
+def test_my_builds_tab(client):
+    add_guitar(client, brand="KAI", model="Strat")
+    add_guitar(client, brand="Gibson", model="Les Paul")
+    r = client.get("/?mine=1&view=table")
+    assert "Strat" in r.text and "Les Paul" not in r.text
+    assert "Les Paul" in client.get("/").text
+
+
 def test_photo_upload_primary_and_delete(client):
     gid = add_guitar(client)
     files = [("photos", ("a.jpg", jpeg_bytes("red"), "image/jpeg")),

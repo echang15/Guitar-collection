@@ -7,7 +7,14 @@
   <div class="stat"><span class="stat-num">{{ stats.value | money or "—" }}</span><span class="stat-label">Est. value (current)</span></div>
 </section>
 
+{% set base_qs = "q=" ~ filters.q|urlencode ~ "&status=" ~ filters.status ~ "&type=" ~ filters.type|urlencode ~ "&sort=" ~ filters.sort ~ "&view=" ~ filters.view %}
+<nav class="tabs">
+  <a href="/?{{ base_qs }}" class="{{ 'active' if not filters.mine }}">All guitars</a>
+  <a href="/?{{ base_qs }}&mine=1" class="{{ 'active' if filters.mine }}">My builds <span class="tab-count">{{ own_count }}</span></a>
+</nav>
+
 <form class="filters" method="get" action="/">
+  {% if filters.mine %}<input type="hidden" name="mine" value="1">{% endif %}
   <input type="search" name="q" value="{{ filters.q }}" placeholder="Search brand, model, serial, notes…" class="grow">
   <select name="status">
     <option value="current" {{ "selected" if filters.status == "current" }}>Current</option>
@@ -18,10 +25,10 @@
     <option value="">All types</option>
     {% for t in CHOICES.guitar_type %}<option {{ "selected" if filters.type == t }}>{{ t }}</option>{% endfor %}
   </select>
-  <select name="brand">
+  {% if not filters.mine %}<select name="brand">
     <option value="">All brands</option>
     {% for b in brands %}<option {{ "selected" if filters.brand|lower == b|lower }}>{{ b }}</option>{% endfor %}
-  </select>
+  </select>{% endif %}
   <select name="sort">
     {% for key, label in [("brand","Brand A–Z"),("year","Year (oldest)"),("year_desc","Year (newest)"),("newest","Recently added"),("value","Value")] %}
     <option value="{{ key }}" {{ "selected" if filters.sort == key }}>{{ label }}</option>
@@ -30,7 +37,7 @@
   <input type="hidden" name="view" value="{{ filters.view }}">
   <button class="btn" type="submit">Filter</button>
   <div class="view-toggle">
-    {% set qs = "q=" ~ filters.q|urlencode ~ "&status=" ~ filters.status ~ "&type=" ~ filters.type|urlencode ~ "&brand=" ~ filters.brand|urlencode ~ "&sort=" ~ filters.sort %}
+    {% set qs = "q=" ~ filters.q|urlencode ~ "&status=" ~ filters.status ~ "&type=" ~ filters.type|urlencode ~ "&brand=" ~ filters.brand|urlencode ~ "&sort=" ~ filters.sort ~ ("&mine=1" if filters.mine else "") %}
     <a href="/?{{ qs }}&view=grid" class="{{ 'active' if filters.view == 'grid' }}" title="Grid view">▦</a>
     <a href="/?{{ qs }}&view=table" class="{{ 'active' if filters.view == 'table' }}" title="Table view">☰</a>
   </div>
@@ -40,7 +47,7 @@
 
 {% if not guitars %}
   <div class="empty">
-    <p>No guitars found.</p>
+    <p>No guitars found.{% if filters.mine and filters.status != "all" %} Your builds may be under <a href="/?{{ base_qs|replace("status=" ~ filters.status, "status=all") }}&mine=1">All</a>.{% endif %}</p>
     <a class="btn btn-primary" href="/guitars/new">Add your first guitar</a>
   </div>
 {% elif filters.view == "table" %}

@@ -25,6 +25,8 @@ SORTS = {
 }
 SEARCH_COLUMNS = ["brand", "model", "serial_number", "finish", "notes",
                   "country", "body_style", "pickups", "storage_location"]
+# Brand name used for guitars the owner built; the "My builds" tab filters on it.
+OWN_BRAND = "Kai"
 
 
 @asynccontextmanager
@@ -158,8 +160,13 @@ def healthz():
 
 @app.get("/")
 def index(request: Request, q: str = "", status: str = "current", type: str = "",
-          brand: str = "", sort: str = "brand", view: str = "grid"):
+          brand: str = "", sort: str = "brand", view: str = "grid",
+          mine: str = ""):
+    mine = "1" if mine == "1" else ""
     where, params = [], []
+    if mine:
+        where.append("g.brand = ? COLLATE NOCASE")
+        params.append(OWN_BRAND)
     if status in ("current", "archived"):
         where.append("g.status = ?")
         params.append(status)
@@ -187,14 +194,20 @@ def index(request: Request, q: str = "", status: str = "current", type: str = ""
             " SUM(CASE WHEN status = 'current' THEN estimated_value END) AS value,"
             " SUM(CASE WHEN status = 'current' THEN purchase_price END) AS cost"
             " FROM guitars").fetchone()
+        own_count = conn.execute(
+            "SELECT COUNT(*) FROM guitars WHERE brand = ? COLLATE NOCASE"
+            + (" AND status = ?" if status in ("current", "archived") else ""),
+            (OWN_BRAND, status) if status in ("current", "archived") else (OWN_BRAND,),
+        ).fetchone()[0]
         brands = [r[0] for r in conn.execute(
             "SELECT DISTINCT brand FROM guitars WHERE brand IS NOT NULL"
             " ORDER BY brand COLLATE NOCASE")]
 
     return templates.TemplateResponse(request, "index.html", {
         "guitars": guitars, "stats": stats, "brands": brands,
+        "own_brand": OWN_BRAND, "own_count": own_count,
         "filters": {"q": q, "status": status, "type": type, "brand": brand,
-                    "sort": sort, "view": "table" if view == "table" else "grid"},
+                    "sort": sort, "mine": mine, "view": "table" if view == "table" else "grid"},
     })
 
 

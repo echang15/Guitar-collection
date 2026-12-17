@@ -74,6 +74,11 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .stat-num { display: block; font-size: 1.5rem; font-weight: 700; }
 .stat-label { color: var(--muted); font-size: .85rem; }
 
+.tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--border); margin-bottom: .75rem; }
+.tabs a { padding: .5rem .9rem; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs a.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.tabs a:hover { text-decoration: none; color: var(--text); }
+.tab-count { font-size: .8em; color: var(--muted); margin-left: .2rem; }
 .filters { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .5rem; }
 .filters select, .filters input { width: auto; }
 .filters .grow { flex: 1 1 240px; }
